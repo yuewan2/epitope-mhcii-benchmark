@@ -1,0 +1,93 @@
+# This is a configuration file for the pipeline. You can specify the parameters for the model, optimizer, and data here.
+misc:
+  save_dir: <save_dir>                            # directory to save the outputs, including checkpoints
+  save_period: 10                                 # save model every save_period epochs
+  log_period: 10                                  # log results every log_period epochs
+  checkpoint: null                                # path to the checkpoint to load
+  wandb: True                                     # whether to use wandb for logging
+  project_name: <project_name>                    # wandb project name
+  run_name: <run_name>                            # wandb run name
+  checkpoint_id:                                  # checkpoint id for continuous training
+  gpus: [1]                                       # gpu device to use
+  fp16: True                                      # whether to use fp16
+
+data:
+  data_dir: <data_dir>                            # main data directory
+  esm_dir: <esm_dir>                              # esm embedding directory
+  scope: peptide                                  # scope of the data ['peptide', 'antigen']
+  task: el                                        # task name ['ba', 'el', 'joint']
+  aux_task:                                       # auxiliary task name ['', 'align', 'core', 'joint']
+  load_seqfeat: True                              # whether to load sequence features
+  load_esm: True                                  # whether to load esm features
+  load_structure: True                            # whether to load structure features
+  augment: True                                   # whether to augment peptide data
+  truncate_window: 1024                           # window size for truncating the antigen sequence during training
+  truncate_padding: 2                             # padding size for truncating the antigen sequence during training
+
+encoder:
+  sequence:
+    methods: [fused, selfattn]                    # peptide/antigen sequence encoding method [conv, selfattn, fused].
+                                                  # If only one method is specified, a unified encoder will be used to
+                                                  # encode both peptide and antigen sequences. Otherwise, the first one
+                                                  # will be used for peptide/antigen and the second one for mhcii.
+
+    num_layers: [2, 4]                            # number of layers. can be a single number or a list of two numbers.
+                                                  # The two number corresponds to the separate encoder for peptide and
+                                                  # mhcii, which is only valid when methods has two elements.
+
+    feat_dim: 33                                  # (fixed) amino-acid feature dimension
+    esm_dim: 1280                                 # (fixed) esm embedding dimension
+    emb_dim: 256                                  # hidden feature dimension
+    dropout: 0.1                                  # dropout ratio
+    nhead: 4                                      # (type==selfattn) number of heads in multi-head attention
+    kernel_sizes: [5, 9]                          # (type==conv) kernel sizes in for multi-kernel conv layer
+    flash_attention: False                        # whether to use flash attention
+
+  structure:
+    method: token                                 # encoder type ['', 'token', 'geometry']
+    scope: mhcii                                  # scope of the encoder ['mhcii', 'complex']
+    num_layers: 2                                 # number of layers
+    emb_dim: 256                                  # hidden feature dimension
+    dropout: 0.1                                  # dropout ratio
+    nhead: 4                                      # (type==token) number of heads in multi-head attention
+    vocab_size: 2048                              # (type==token) vocabulary size
+
+interaction:
+  num_layers: 2                                   # number of layers
+  emb_dim: 256                                    # input feature dimension (should match with emb_dim of encoder)
+  nhead: 4                                        # number of heads in multi-head attention
+  dropout: 0.1                                    # dropout ratio
+
+pooling:
+  method: attn                                    # pooling method for prediction head ['mean', 'cls', 'attn']
+  emb_dim: 256                                    # output feature dimension of pooling layer (should match with emb_dim of encoder)
+  out_dim: 128                                    # output feature dimension of pooling layer (should match with emb_dim of prediction head)
+
+prediction:
+  ba:
+    method: bilinear                              # prediction method for BA/EL task ['linear', 'bilinear']
+    emb_dim: 128                                  # input feature dimension (should equal to `out_dim` of encoder)
+    dropout: 0.3                                  # dropout ratio
+    rank: 64                                      # low rank approximation for bilinear prediction
+  el:
+    method: bilinear                              # prediction method for BA/EL task ['linear', 'bilinear']
+    emb_dim: 128                                  # input feature dimension (should equal to `out_dim` of encoder)
+    dropout: 0.3                                  # dropout ratio
+    rank: 64                                      # low rank approximation for bilinear prediction
+  core:
+    method: conv2d                                # prediction method for core task ['conv2d']
+    emb_dim: 128                                  # input feature dimension (should equal to `out_dim` of encoder)
+    dropout: 0.3                                  # dropout ratio
+    hidden_channel: 32                            # hidden channel dimension for the core prediction head
+
+optim:
+  recycling: 1                                    # number of iterative recycling
+  epochs: 50                                      # total number of epochs
+  batch_size: 64                                  # batch size (256 for peptide)
+  val_batch_size: 32                              # validation batch size (128 for peptide)
+  num_workers: 16                                 # number of workers in dataloader
+  seed: 42                                        # random seed
+  lr: 0.0003                                      # learning rate of finetune prediction head
+  decay: 1e-6                                     # learning decay
+  gradient_clip: 1                                # gradient clip
+  temperature: 0.5                                # temperature for NT-Xent loss
